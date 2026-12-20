@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Histórico - Controle de Estoque</title>
+  <link rel="stylesheet" href="/css/estilo.css">
+</head>
+<body>
+  <header id="cabecalho"></header>
+  <main>
+    <div id="mensagem" class="msg"></div>
+    <div class="card">
+      <h2>Histórico de movimentações</h2>
+      <form class="busca" id="form-busca">
+        <input type="text" id="busca" placeholder="Filtrar por nome do produto...">
+        <button type="submit">Pesquisar</button>
+        <button type="button" class="sec" id="btn-limpar">Limpar</button>
+      </form>
+      <div style="overflow-x:auto">
+      <table>
+        <thead><tr><th>Código</th><th>Produto</th><th>Operação</th><th>Quantidade</th><th>Data/hora</th><th>Usuário responsável</th></tr></thead>
+        <tbody id="lista"></tbody>
+      </table>
+      </div>
+    </div>
+  </main>
+  <script src="/js/app.js"></script>
+  <script>
+    const $ = (id) => document.getElementById(id);
+
+    async function carregar() {
+      try {
+        const q = $('busca').value.trim();
+        const dados = await api('/api/movimentacoes' + (q ? '?produto=' + encodeURIComponent(q) : ''));
+        $('lista').innerHTML = dados.length ? dados.map(m => `
+          <tr>
+            <td>${m.id}</td>
+            <td>${escapar(m.produtoNome)}</td>
+            <td><span class="tag ${m.tipo === 'ENTRADA' ? 'entrada' : 'saida'}">${m.tipo === 'ENTRADA' ? 'Entrada' : 'Saída'}</span></td>
+            <td>${m.quantidade}</td>
+            <td>${formatarDataHora(m.dataHora)}</td>
+            <td>${escapar(m.usuarioNome)}</td>
+          </tr>`).join('')
+          : '<tr><td colspan="6" class="vazio">Nenhuma movimentação encontrada.</td></tr>';
+      } catch (e) { mostrarMensagem(e.message, 'erro'); }
+    }
+
+    $('form-busca').addEventListener('submit', (e) => { e.preventDefault(); carregar(); });
+    $('btn-limpar').addEventListener('click', () => { $('busca').value = ''; carregar(); });
+    carregar();
+  </script>
+</body>
+</html>

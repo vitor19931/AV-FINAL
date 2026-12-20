@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Produtos - Controle de Estoque</title>
+  <link rel="stylesheet" href="/css/estilo.css">
+</head>
+<body>
+  <header id="cabecalho"></header>
+  <main>
+    <div id="mensagem" class="msg"></div>
+
+    <div class="card">
+      <h2 id="titulo-form">Novo produto</h2>
+      <form id="form-produto">
+        <input type="hidden" id="id">
+        <div class="linha">
+          <div><label for="nome">Nome *</label><input type="text" id="nome" maxlength="150" required></div>
+          <div><label for="categoria">Categoria *</label><select id="categoria" required></select></div>
+        </div>
+        <div class="linha">
+          <div><label for="quantidade">Quantidade *</label><input type="number" id="quantidade" min="0" step="1" required></div>
+          <div><label for="preco">Preço (R$) *</label><input type="number" id="preco" min="0.01" step="0.01" required></div>
+        </div>
+        <p class="ajuda">O usuário responsável é o usuário autenticado no momento do cadastro.</p>
+        <div class="acoes">
+          <button type="submit">Salvar</button>
+          <button type="button" class="sec" id="btn-cancelar" style="display:none">Cancelar edição</button>
+        </div>
+      </form>
+    </div>
+
+    <div class="card">
+      <h2>Produtos cadastrados</h2>
+      <form class="busca" id="form-busca">
+        <input type="text" id="busca" placeholder="Pesquisar pelo nome...">
+        <button type="submit">Pesquisar</button>
+        <button type="button" class="sec" id="btn-limpar">Limpar</button>
+      </form>
+      <div style="overflow-x:auto">
+      <table>
+        <thead><tr><th>Código</th><th>Nome</th><th>Categoria</th><th>Qtd.</th><th>Preço</th><th>Responsável</th><th>Ações</th></tr></thead>
+        <tbody id="lista"></tbody>
+      </table>
+      </div>
+    </div>
+  </main>
+  <script src="/js/app.js"></script>
+  <script>
+    const $ = (id) => document.getElementById(id);
+    let cache = [];
+
+    async function carregarCategorias() {
+      try {
+        const cats = await api('/api/categorias');
+        $('categoria').innerHTML = cats.length
+          ? '<option value="">Selecione...</option>' + cats.map(c => `<option value="${c.id}">${escapar(c.nome)}</option>`).join('')
+          : '<option value="">Cadastre uma categoria primeiro</option>';
+      } catch (e) { mostrarMensagem(e.message, 'erro'); }
+    }
+
+    async function carregar() {
+      try {
+        const q = $('busca').value.trim();
+        const dados = cache = await api('/api/produtos' + (q ? '?nome=' + encodeURIComponent(q) : ''));
+        const corpo = $('lista');
+        if (!dados.length) {
+          corpo.innerHTML = '<tr><td colspan="7" class="vazio">Nenhum produto encontrado.</td></tr>';
+          return;
+        }
+        corpo.innerHTML = dados.map(p => `
+          <tr>
+            <td>${p.id}</td>
+            <td>${escapar(p.nome)}</td>
+            <td>${escapar(p.categoriaNome)}</td>
+            <td>${p.quantidade}</td>
+            <td>${formatarMoeda(p.preco)}</td>
+            <td>${escapar(p.usuarioNome)}</td>
+            <td class="botoes">
+              <button class="pequeno" onclick="editar(${p.id})">Alterar</button>
+              <button class="pequeno perigo" onclick="excluir(${p.id})">Excluir</button>
+            </td>
+          </tr>`).join('');
+      } catch (e) { mostrarMensagem(e.message, 'erro'); }
+    }
+
+    function limparForm() {
+      $('form-produto').reset();
+      $('id').value = '';
+      $('titulo-form').textContent = 'Novo produto';
+      $('btn-cancelar').style.display = 'none';
+    }
+
+    async function editar(id) {
+      try {
+        const p = await api('/api/produtos/' + id);
+        $('id').value = p.id;
+        $('nome').value = p.nome;
+        $('categoria').value = p.categoriaId;
+        $('quantidade').value = p.quantidade;
+        $('preco').value = p.preco;
+        $('titulo-form').textContent = 'Alterar produto #' + p.id;
+        $('btn-cancelar').style.display = '';
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      } catch (e) { mostrarMensagem(e.message, 'erro'); }
+    }
+
+    async function excluir(id) {
+      const nome = (cache.find(x => x.id === id) || {}).nome || '';
+      if (!confirm('Deseja realmente excluir o produto "' + nome + '"?')) return;
+      try {
+        await api('/api/produtos/' + id, { method: 'DELETE' });
+        mostrarMensagem('Produto excluído com sucesso!');
+        limparForm();
+        carregar();
+      } catch (e) { mostrarMensagem(e.message, 'erro'); }
+    }
+
+    $('form-produto').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const id = $('id').value;
+      const corpo = JSON.stringify({
+        nome: $('nome').value,
+        quantidade: $('quantidade').value === '' ? null : Number($('quantidade').value),
+        preco: $('preco').value === '' ? null : Number($('preco').value),
+        categoriaId: $('categoria').value === '' ? null : Number($('categoria').value)
+      });
+      try {
+        await api('/api/produtos' + (id ? '/' + id : ''), { method: id ? 'PUT' : 'POST', body: corpo });
+        mostrarMensagem(id ? 'Produto alterado com sucesso!' : 'Produto cadastrado com sucesso!');
+        limparForm();
+        carregar();
+      } catch (erro) { mostrarMensagem(erro.message, 'erro'); }
+    });
+
+    $('btn-cancelar').addEventListener('click', limparForm);
+    $('form-busca').addEventListener('submit', (e) => { e.preventDefault(); carregar(); });
+    $('btn-limpar').addEventListener('click', () => { $('busca').value = ''; carregar(); });
+    carregarCategorias();
+    carregar();
+  </script>
+</body>
+</html>

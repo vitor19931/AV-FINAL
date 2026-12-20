@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Movimentações - Controle de Estoque</title>
+  <link rel="stylesheet" href="/css/estilo.css">
+</head>
+<body>
+  <header id="cabecalho"></header>
+  <main>
+    <div id="mensagem" class="msg"></div>
+
+    <div class="card">
+      <h2>Registrar movimentação</h2>
+      <form id="form-mov">
+        <div class="linha">
+          <div><label for="produto">Produto *</label><select id="produto" required></select>
+            <div class="ajuda" id="estoque-info"></div></div>
+          <div><label for="tipo">Tipo *</label>
+            <select id="tipo" required>
+              <option value="ENTRADA">Entrada</option>
+              <option value="SAIDA">Saída</option>
+            </select></div>
+          <div><label for="quantidade">Quantidade *</label><input type="number" id="quantidade" min="1" step="1" required></div>
+        </div>
+        <p class="ajuda">Data/hora e usuário responsável são registrados automaticamente.</p>
+        <div class="acoes"><button type="submit">Registrar</button></div>
+      </form>
+    </div>
+
+    <div class="card">
+      <h2>Últimas movimentações</h2>
+      <div style="overflow-x:auto">
+      <table>
+        <thead><tr><th>Data/hora</th><th>Produto</th><th>Tipo</th><th>Qtd.</th><th>Estoque após</th><th>Usuário</th></tr></thead>
+        <tbody id="lista"></tbody>
+      </table>
+      </div>
+    </div>
+  </main>
+  <script src="/js/app.js"></script>
+  <script>
+    const $ = (id) => document.getElementById(id);
+    let produtos = [];
+
+    async function carregarProdutos(manterSelecao) {
+      try {
+        const atual = $('produto').value;
+        produtos = await api('/api/produtos');
+        $('produto').innerHTML = produtos.length
+          ? '<option value="">Selecione...</option>' + produtos.map(p => `<option value="${p.id}">${escapar(p.nome)}</option>`).join('')
+          : '<option value="">Cadastre um produto primeiro</option>';
+        if (manterSelecao) $('produto').value = atual;
+        atualizarInfo();
+      } catch (e) { mostrarMensagem(e.message, 'erro'); }
+    }
+
+    function atualizarInfo() {
+      const p = produtos.find(x => String(x.id) === $('produto').value);
+      $('estoque-info').textContent = p ? 'Estoque atual: ' + p.quantidade + ' unidade(s)' : '';
+    }
+
+    async function carregarUltimas() {
+      try {
+        const dados = (await api('/api/movimentacoes')).slice(0, 10);
+        $('lista').innerHTML = dados.length ? dados.map(m => `
+          <tr>
+            <td>${formatarDataHora(m.dataHora)}</td>
+            <td>${escapar(m.produtoNome)}</td>
+            <td><span class="tag ${m.tipo === 'ENTRADA' ? 'entrada' : 'saida'}">${m.tipo === 'ENTRADA' ? 'Entrada' : 'Saída'}</span></td>
+            <td>${m.quantidade}</td>
+            <td>${m.estoqueAtual}</td>
+            <td>${escapar(m.usuarioNome)}</td>
+          </tr>`).join('')
+          : '<tr><td colspan="6" class="vazio">Nenhuma movimentação registrada.</td></tr>';
+      } catch (e) { mostrarMensagem(e.message, 'erro'); }
+    }
+
+    $('produto').addEventListener('change', atualizarInfo);
+
+    $('form-mov').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      try {
+        const m = await api('/api/movimentacoes', {
+          method: 'POST',
+          body: JSON.stringify({
+            produtoId: $('produto').value === '' ? null : Number($('produto').value),
+            tipo: $('tipo').value,
+            quantidade: $('quantidade').value === '' ? null : Number($('quantidade').value)
+          })
+        });
+        mostrarMensagem('Movimentação registrada com sucesso! Estoque atual de "' + m.produtoNome + '": ' + m.estoqueAtual + '.');
+        $('quantidade').value = '';
+        await carregarProdutos(true);
+        carregarUltimas();
+      } catch (erro) { mostrarMensagem(erro.message, 'erro'); }
+    });
+
+    carregarProdutos(false);
+    carregarUltimas();
+  </script>
+</body>
+</html>

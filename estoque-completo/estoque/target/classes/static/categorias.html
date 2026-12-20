@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Categorias - Controle de Estoque</title>
+  <link rel="stylesheet" href="/css/estilo.css">
+</head>
+<body>
+  <header id="cabecalho"></header>
+  <main>
+    <div id="mensagem" class="msg"></div>
+
+    <div class="card">
+      <h2 id="titulo-form">Nova categoria</h2>
+      <form id="form-categoria">
+        <input type="hidden" id="id">
+        <div class="linha">
+          <div><label for="nome">Nome *</label><input type="text" id="nome" maxlength="100" required></div>
+          <div><label for="descricao">Descrição</label><input type="text" id="descricao" maxlength="255"></div>
+        </div>
+        <div class="acoes">
+          <button type="submit" id="btn-salvar">Salvar</button>
+          <button type="button" class="sec" id="btn-cancelar" style="display:none">Cancelar edição</button>
+        </div>
+      </form>
+    </div>
+
+    <div class="card">
+      <h2>Categorias cadastradas</h2>
+      <form class="busca" id="form-busca">
+        <input type="text" id="busca" placeholder="Pesquisar por nome...">
+        <button type="submit">Pesquisar</button>
+        <button type="button" class="sec" id="btn-limpar">Limpar</button>
+      </form>
+      <table>
+        <thead><tr><th>Código</th><th>Nome</th><th>Descrição</th><th>Ações</th></tr></thead>
+        <tbody id="lista"></tbody>
+      </table>
+    </div>
+  </main>
+  <script src="/js/app.js"></script>
+  <script>
+    const $ = (id) => document.getElementById(id);
+    let cache = [];
+
+    async function carregar() {
+      try {
+        const q = $('busca').value.trim();
+        const dados = cache = await api('/api/categorias' + (q ? '?nome=' + encodeURIComponent(q) : ''));
+        const corpo = $('lista');
+        if (!dados.length) {
+          corpo.innerHTML = '<tr><td colspan="4" class="vazio">Nenhuma categoria encontrada.</td></tr>';
+          return;
+        }
+        corpo.innerHTML = dados.map(c => `
+          <tr>
+            <td>${c.id}</td>
+            <td>${escapar(c.nome)}</td>
+            <td>${escapar(c.descricao)}</td>
+            <td class="botoes">
+              <button class="pequeno" onclick="editar(${c.id})">Alterar</button>
+              <button class="pequeno perigo" onclick="excluir(${c.id})">Excluir</button>
+            </td>
+          </tr>`).join('');
+      } catch (e) { mostrarMensagem(e.message, 'erro'); }
+    }
+
+    function limparForm() {
+      $('form-categoria').reset();
+      $('id').value = '';
+      $('titulo-form').textContent = 'Nova categoria';
+      $('btn-cancelar').style.display = 'none';
+    }
+
+    async function editar(id) {
+      try {
+        const c = await api('/api/categorias/' + id);
+        $('id').value = c.id;
+        $('nome').value = c.nome;
+        $('descricao').value = c.descricao || '';
+        $('titulo-form').textContent = 'Alterar categoria #' + c.id;
+        $('btn-cancelar').style.display = '';
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      } catch (e) { mostrarMensagem(e.message, 'erro'); }
+    }
+
+    async function excluir(id) {
+      const nome = (cache.find(x => x.id === id) || {}).nome || '';
+      if (!confirm('Deseja realmente excluir a categoria "' + nome + '"?')) return;
+      try {
+        await api('/api/categorias/' + id, { method: 'DELETE' });
+        mostrarMensagem('Categoria excluída com sucesso!');
+        limparForm();
+        carregar();
+      } catch (e) { mostrarMensagem(e.message, 'erro'); }
+    }
+
+    $('form-categoria').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const id = $('id').value;
+      const corpo = JSON.stringify({ nome: $('nome').value, descricao: $('descricao').value });
+      try {
+        await api('/api/categorias' + (id ? '/' + id : ''), { method: id ? 'PUT' : 'POST', body: corpo });
+        mostrarMensagem(id ? 'Categoria alterada com sucesso!' : 'Categoria cadastrada com sucesso!');
+        limparForm();
+        carregar();
+      } catch (erro) { mostrarMensagem(erro.message, 'erro'); }
+    });
+
+    $('btn-cancelar').addEventListener('click', limparForm);
+    $('form-busca').addEventListener('submit', (e) => { e.preventDefault(); carregar(); });
+    $('btn-limpar').addEventListener('click', () => { $('busca').value = ''; carregar(); });
+    carregar();
+  </script>
+</body>
+</html>
